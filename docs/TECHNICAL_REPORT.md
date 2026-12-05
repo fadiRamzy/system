@@ -1,7 +1,7 @@
 # Technical report — feasibility study web application
 
-Live URL: **https://fadiramzy.github.io/priavte/**
-Repository: `fadiRamzy/priavte`, branch `main`.
+Live URL: **https://fadiramzy.github.io/system/**
+Repository: `fadiRamzy/system` (renamed from `priavte`), branch `main`.
 
 ## 1. Sheets implemented
 All 14 worksheets are implemented, each as its own section with its own tab. The list with per-sheet details is in
@@ -135,7 +135,7 @@ Deployed and verified.
 - Either way, the post-deploy check confirms that every live file matches the repository.
 
 ## 13. Final URL
-https://fadiramzy.github.io/priavte/
+https://fadiramzy.github.io/system/
 
 ## 14. Known limitations
 - Excel UI features the template does not use are not implemented: sorting, inserting/deleting rows, editing
