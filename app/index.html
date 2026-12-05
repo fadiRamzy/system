@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>دراسة الجدوى المالية</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2d4f'/%3E%3Cpath d='M8 22V12m6 10V8m6 14v-7m6 7V10' stroke='%23d4b26a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="gate" class="gate" hidden>
+  <form class="gate-card" autocomplete="off">
+    <div class="gate-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 22V12m6 10V8m6 14v-7m6 7V10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></div>
+    <label for="gate-pw" class="sr">كلمة المرور</label>
+    <input id="gate-pw" type="password" inputmode="numeric" placeholder="كلمة المرور" autocomplete="current-password" required>
+    <button type="submit" class="btn btn-primary btn-block">دخول</button>
+    <div class="gate-err" role="alert" hidden>كلمة المرور غير صحيحة</div>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <div class="brand" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 22V12m6 10V8m6 14v-7m6 7V10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></div>
+    <div class="study">
+      <select id="study-select" aria-label="الدراسة"></select>
+      <div class="menu-wrap">
+        <button class="btn btn-ghost icon" id="study-menu-btn" aria-haspopup="true" title="الدراسة">⋮</button>
+        <div class="menu" id="study-menu" hidden>
+          <button data-act="new">دراسة جديدة</button>
+          <button data-act="dup">نسخ الدراسة</button>
+          <button data-act="rename">إعادة تسمية</button>
+          <hr>
+          <button data-act="import">استيراد ملف Excel</button>
+          <button data-act="backup">تصدير نسخة احتياطية</button>
+          <button data-act="restore">استعادة نسخة احتياطية</button>
+          <hr>
+          <button data-act="delete" class="danger">حذف الدراسة</button>
+        </div>
+      </div>
+      <span id="save-state" class="save-state" aria-live="polite"></span>
+    </div>
+    <div class="actions">
+      <button class="btn btn-ghost" id="undo-btn" title="تراجع (Ctrl+Z)">↶</button>
+      <button class="btn btn-ghost" id="redo-btn" title="إعادة (Ctrl+Y)">↷</button>
+      <button class="btn" id="print-btn">طباعة</button>
+      <button class="btn btn-ghost" id="logout-btn">خروج</button>
+    </div>
+  </header>
+  <div class="body">
+    <nav class="sheets" id="sheet-nav" aria-label="الأوراق"></nav>
+    <main class="work">
+      <div class="fbar">
+        <div class="fbar-addr" id="fbar-addr"></div>
+        <div class="fbar-val" id="fbar-val" dir="auto"></div>
+      </div>
+      <div class="grid-host" id="grid"></div>
+      <div class="status">
+        <span id="status-msg" class="status-msg" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <span id="status-sum" class="status-sum"></span>
+        <div class="zoom">
+          <button class="btn btn-ghost icon" id="zoom-out" title="تصغير">−</button>
+          <span id="zoom-val">100%</span>
+          <button class="btn btn-ghost icon" id="zoom-in" title="تكبير">+</button>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="dialog" class="dialog" hidden>
+  <div class="dialog-card" role="dialog" aria-modal="true">
+    <h2 id="dialog-title"></h2>
+    <div id="dialog-body"></div>
+    <div class="dialog-actions" id="dialog-actions"></div>
+  </div>
+</div>
+
+<div id="loading" class="loading" hidden><div class="spinner"></div></div>
+<input type="file" id="file-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input type="file" id="file-backup" accept=".json,application/json" hidden>
+<div id="print-root" class="print-root" aria-hidden="true"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# never commit the source workbook, exports or local working data
+*.xlsx
+*.xlsm
+*.xls
+*.pdf
+work/
+node_modules/
+__pycache__/
+.DS_Store
