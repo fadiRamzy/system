@@ -43,3 +43,24 @@ jobs:
           path: app
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  live-check:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deployed files are identical to app/ and the workbook is not published
+        run: |
+          base="https://fadiramzy.github.io/priavte"
+          sleep 20
+          for f in $(cd app && find . -type f | sed 's|^\./||'); do
+            for i in 1 2 3 4 5 6; do
+              curl -fsS "$base/$f?v=$GITHUB_SHA" -o /tmp/live && break; sleep 10
+            done
+            cmp -s "app/$f" /tmp/live && echo "OK  $f" || { echo "DIFF $f"; exit 1; }
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$base/")
+          echo "index: HTTP $code"; test "$code" = 200
+          for f in workbook.xlsx tools/extract.py tests/e2e.py; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' "$base/$f"); echo "$f: HTTP $c"; test "$c" = 404
+          done
