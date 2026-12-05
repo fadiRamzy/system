@@ -85,3 +85,7 @@ jobs:
             c=$(curl -s -o /dev/null -w '%{http_code}' "$site/$f"); echo "$f: HTTP $c"; test "$c" = 404
           done
           exit $fail
+      - name: Browser smoke test of the live site
+        run: |
+          pip install -q playwright && python -m playwright install --with-deps chromium > /dev/null
+          python tests/live_smoke.py "https://fadiramzy.github.io/priavte/?v=$GITHUB_SHA"
