@@ -37,6 +37,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Show Pages configuration and switch the source to GitHub Actions if needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/pages || true
+          bt=$(gh api repos/${{ github.repository }}/pages --jq .build_type || echo unknown)
+          if [ "$bt" != "workflow" ]; then
+            gh api -X PUT repos/${{ github.repository }}/pages -f build_type=workflow && echo "switched to workflow" || echo "could not switch (build_type=$bt)"
+            gh api repos/${{ github.repository }}/pages || true
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
