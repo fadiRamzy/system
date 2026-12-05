@@ -52,15 +52,19 @@ jobs:
       - name: Deployed files are identical to app/ and the workbook is not published
         run: |
           base="https://fadiramzy.github.io/priavte"
-          sleep 20
+          for i in $(seq 1 30); do
+            curl -fsS "$base/sw.js?v=$GITHUB_SHA" -o /tmp/sw && cmp -s app/sw.js /tmp/sw && curl -fsS "$base/model.json?v=$GITHUB_SHA" -o /tmp/m && cmp -s app/model.json /tmp/m && break
+            echo "waiting for the new deployment ($i)"; sleep 10
+          done
+          fail=0
           for f in $(cd app && find . -type f | sed 's|^\./||'); do
-            for i in 1 2 3 4 5 6; do
-              curl -fsS "$base/$f?v=$GITHUB_SHA" -o /tmp/live && break; sleep 10
-            done
-            cmp -s "app/$f" /tmp/live && echo "OK  $f" || { echo "DIFF $f"; exit 1; }
+            rm -f /tmp/live
+            curl -fsS "$base/$f?v=$GITHUB_SHA" -o /tmp/live || true
+            if cmp -s "app/$f" /tmp/live; then echo "OK   $f"; else echo "DIFF $f $(sha256sum app/$f | cut -c1-12) $(sha256sum /tmp/live 2>/dev/null | cut -c1-12) $(stat -c%s /tmp/live 2>/dev/null)"; fail=1; fi
           done
           code=$(curl -s -o /dev/null -w '%{http_code}' "$base/")
           echo "index: HTTP $code"; test "$code" = 200
           for f in workbook.xlsx tools/extract.py tests/e2e.py; do
             c=$(curl -s -o /dev/null -w '%{http_code}' "$base/$f"); echo "$f: HTTP $c"; test "$c" = 404
           done
+          exit $fail
