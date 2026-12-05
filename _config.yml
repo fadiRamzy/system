@@ -1,0 +1,2 @@
+# GitHub Pages (branch build): publish only the application folder.
+exclude: [tools, tests, docs, work, package.json, .gitignore, "*.md", "*.py", "*.mjs", "*.xlsx", "*.xls", "*.xlsm"]

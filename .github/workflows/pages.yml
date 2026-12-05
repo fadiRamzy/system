@@ -61,20 +61,27 @@ jobs:
       - uses: actions/checkout@v4
       - name: Deployed files are identical to app/ and the workbook is not published
         run: |
-          base="https://fadiramzy.github.io/priavte"
+          site="https://fadiramzy.github.io/priavte"
+          base=""
+          # branch-built Pages serves the app under /app/, an Actions deployment serves it at the root
           for i in $(seq 1 30); do
-            curl -fsS "$base/sw.js?v=$GITHUB_SHA" -o /tmp/sw && cmp -s app/sw.js /tmp/sw && curl -fsS "$base/model.json?v=$GITHUB_SHA" -o /tmp/m && cmp -s app/model.json /tmp/m && break
+            for b in "$site/app" "$site"; do
+              if curl -fsS "$b/sw.js?v=$GITHUB_SHA" -o /tmp/sw && cmp -s app/sw.js /tmp/sw && curl -fsS "$b/model.json?v=$GITHUB_SHA" -o /tmp/m && cmp -s app/model.json /tmp/m; then base="$b"; break; fi
+            done
+            [ -n "$base" ] && break
             echo "waiting for the new deployment ($i)"; sleep 10
           done
+          echo "app served at: ${base:-not found}"
+          base=${base:-$site/app}
           fail=0
           for f in $(cd app && find . -type f | sed 's|^\./||'); do
             rm -f /tmp/live
             curl -fsS "$base/$f?v=$GITHUB_SHA" -o /tmp/live || true
             if cmp -s "app/$f" /tmp/live; then echo "OK   $f"; else echo "DIFF $f $(sha256sum app/$f | cut -c1-12) $(sha256sum /tmp/live 2>/dev/null | cut -c1-12) $(stat -c%s /tmp/live 2>/dev/null)"; fail=1; fi
           done
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$base/")
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$site/")
           echo "index: HTTP $code"; test "$code" = 200
-          for f in workbook.xlsx tools/extract.py tests/e2e.py; do
-            c=$(curl -s -o /dev/null -w '%{http_code}' "$base/$f"); echo "$f: HTTP $c"; test "$c" = 404
+          for f in workbook.xlsx tools/extract.py tests/e2e.py tests/fixtures/excel-cached.json.gz docs/WORKBOOK_ANALYSIS.md package.json; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' "$site/$f"); echo "$f: HTTP $c"; test "$c" = 404
           done
           exit $fail
