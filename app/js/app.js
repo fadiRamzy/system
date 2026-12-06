@@ -2,6 +2,7 @@ import { Workbook, isErr, textToNumber, numToText } from './engine.js';
 import { SheetLayout, colName, parseAddr, buildStyleCss } from './layout.js';
 import { SheetRules } from './cf.js';
 import { Grid, isEditable } from './grid.js';
+import { compileUser } from './userformula.js';
 import { isDateFormat, isPercentFormat, serialToDate, dateToSerial, formatGeneral } from './format.js';
 import * as store from './storage.js';
 import { checkPassword, startSession, currentSession, endSession } from './auth.js';
@@ -104,17 +105,26 @@ const App = {
   applyStudy() {
     const { wb, model, layouts, rules } = this.ctx;
     const inputs = model.sheets.map(() => new Map());
+    wb.clearAllUserFormulas();
     for (const [sheet, cells] of Object.entries(this.study.inputs || {})) {
       let si;
       try { si = wb.sheetIndex(sheet); } catch (e) { continue; }
       for (const [addr, v] of Object.entries(cells)) {
         const p = parseAddr(addr);
         if (!p || wb.isFormula(si, p.r, p.c)) continue;
+        if (typeof v === 'string' && v[0] === '=') {   // user-defined formula
+          const comp = this._compileUser(si, v);
+          if (comp) wb.setUserFormula(si, p.r, p.c, comp);
+          continue;
+        }
         inputs[si].set(wb.pos(si, p.r, p.c), v === null ? undefined : v);
       }
     }
     wb.setInputs(inputs);
     wb.recalc();
+    if (wb.cyclic.length) {   // a stored formula set that is circular is dropped rather than shown as zeros
+      wb.clearAllUserFormulas(); wb.setInputs(inputs); wb.recalc();
+    }
     rules.forEach(r => r.invalidate());
     layouts.forEach((L, si) => this.applyFilters(si, false));
     this.undoStack = []; this.redoStack = [];
@@ -178,11 +188,22 @@ const App = {
     nav.innerHTML = '';
     this.ctx.model.sheets.forEach((s, i) => {
       const b = document.createElement('button');
-      b.innerHTML = `<span class="n">${i + 1}</span><span class="t"></span>`;
-      b.querySelector('.t').textContent = s.name.trim();
+      b.innerHTML = `<span class="t"></span>`;
+      b.querySelector('.t').textContent = navLabel(s.name);
+      b.title = navLabel(s.name);
       b.onclick = () => this.showSheet(i);
       nav.appendChild(b);
     });
+    const setNav = (hidden) => {
+      document.querySelector('.body').classList.toggle('nav-hidden', hidden);
+      const t = $('nav-toggle'), label = hidden ? 'إظهار القائمة' : 'إخفاء القائمة';
+      t.title = label; t.setAttribute('aria-label', label); t.setAttribute('aria-expanded', String(!hidden));
+      try { localStorage.setItem('jadwa.nav.hidden', hidden ? '1' : '0'); } catch (e) { /* storage unavailable */ }
+    };
+    let navHidden = false;
+    try { navHidden = localStorage.getItem('jadwa.nav.hidden') === '1'; } catch (e) { /* storage unavailable */ }
+    setNav(navHidden);
+    $('nav-toggle').onclick = () => setNav(!document.querySelector('.body').classList.contains('nav-hidden'));
     $('study-select').onchange = (e) => this.switchStudy(e.target.value);
     const menu = $('study-menu');
     $('study-menu-btn').onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
@@ -241,10 +262,14 @@ const App = {
     const { wb } = this.ctx;
     const si = this.si, r = sel.r, c = sel.c;
     $('fbar-addr').textContent = colName(c) + r;
-    const f = wb.formulaText(si, r, c);
     const el = $('fbar-val');
-    if (f !== null) { el.textContent = '=' + templateToA1(f, r, c, this.ctx.model.sheets[si].name); el.classList.add('f'); }
-    else { el.textContent = this.rawInput(si, r, c); el.classList.remove('f'); }
+    // built-in formulas are never shown; only user-entered formulas and plain values are
+    if (wb.isFormula(si, r, c)) { el.textContent = ''; el.classList.remove('f'); }
+    else {
+      const uf = wb.userFormulaText(si, r, c);
+      el.textContent = uf !== null ? uf : this.rawInput(si, r, c);
+      el.classList.toggle('f', uf !== null);
+    }
     // quick sum of a multi-cell selection
     const r1 = Math.min(sel.r, sel.r2), r2 = Math.max(sel.r, sel.r2), c1 = Math.min(sel.c, sel.c2), c2 = Math.max(sel.c, sel.c2);
     let sum = 0, n = 0, cnt = 0;
@@ -263,6 +288,8 @@ const App = {
     return model.styles[wb.styleId(si, r, c)] || {};
   },
   rawInput(si, r, c) {
+    const uf = this.ctx.wb.userFormulaText(si, r, c);
+    if (uf !== null) return uf;
     const v = this.ctx.wb.get(si, r, c);
     if (v === undefined || v === null) return '';
     if (isErr(v)) return v.code;
@@ -281,14 +308,8 @@ const App = {
     const t = raw.trim();
     if (raw === '' || t === '') return { v: undefined };
     if (t[0] === '=') {
-      // only constant expressions (no references) can be entered into input cells
-      if (/[A-Za-z؀-ۿ$!:]/.test(t.slice(1).replace(/\bE[+-]?\d/gi, ''))) return { error: 'لا يمكن إدخال صيغة تشير إلى خلايا' };
-      try {
-        const f = this.ctx.wb.compileExtra(t.slice(1).replace(/\s+/g, ''));
-        const v = f(si, r, c);
-        if (isErr(v)) return { error: 'الصيغة تعطي خطأ ' + v.code };
-        return { v };
-      } catch (e) { return { error: 'صيغة غير صالحة' }; }
+      try { compileUser(t, si, this.ctx.wb); } catch (e) { return { error: 'صيغة غير صالحة: ' + (e.message || '') }; }
+      return { v: t, formula: true };
     }
     if (/^(true|false)$/i.test(t)) return { v: t.toUpperCase() === 'TRUE' };
     if (isDateFormat(st.nf)) {
@@ -305,9 +326,24 @@ const App = {
     return { v: raw };
   },
   // Write a value into the study + engine (no recalc). Returns previous value.
+  _compileUser(si, text) {
+    try { return compileUser(text, si, this.ctx.wb); } catch (e) { return null; }
+  },
   _put(si, r, c, v) {
     const { wb } = this.ctx;
-    const before = wb.get(si, r, c);
+    const ufBefore = wb.userFormulaText(si, r, c);
+    const before = ufBefore !== null ? ufBefore : wb.get(si, r, c);
+    if (typeof v === 'string' && v[0] === '=') {
+      const comp = this._compileUser(si, v);
+      if (comp) {
+        wb.setUserFormula(si, r, c, comp);
+        const sh = this.ctx.model.sheets[si].name;
+        this.study.inputs[sh] = this.study.inputs[sh] || {};
+        this.study.inputs[sh][colName(c) + r] = comp.text;
+        return before;
+      }
+    }
+    wb.clearUserFormula(si, r, c);
     wb.setInput(si, r, c, v);
     const sheet = this.ctx.model.sheets[si].name;
     const addr = colName(c) + r;
@@ -334,13 +370,22 @@ const App = {
     if (p.error) { this.status(p.error, true); return false; }
     const rules = this.ctx.rules[si];
     const dv = rules.validationAt(r, c);
-    if (dv && rules.check(dv, p.v)) {
+    if (!p.formula && dv && rules.check(dv, p.v)) {
       this._pendingDialog = this.alert('قيمة غير صالحة', dv.err || 'القيمة المدخلة لا تطابق قيود التحقق المحددة لهذه الخلية.');
       return false;
     }
-    const cur = this.ctx.wb.get(si, r, c);
-    if (cur === p.v) return true;
+    const wb0 = this.ctx.wb;
+    const uf = wb0.userFormulaText(si, r, c);
+    if (p.formula ? uf === compileUser(p.v, si, wb0).text : (uf === null && wb0.get(si, r, c) === p.v)) return true;
     const before = this._put(si, r, c, p.v);
+    if (p.formula) {
+      wb0.recalc();
+      if (wb0.cyclic.length) {
+        this._put(si, r, c, before); wb0.recalc();
+        this._pendingDialog = this.alert('مرجع دائري', 'لا يمكن إدخال هذه الصيغة لأنها تشير إلى نفسها بشكل مباشر أو غير مباشر.');
+        return false;
+      }
+    }
     this.undoStack.push({ si, changes: [{ r, c, before, after: p.v }] });
     this.redoStack = [];
     this._afterChange();
@@ -353,7 +398,7 @@ const App = {
     for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
       if (!isEditable(wb, this.ctx.layouts[si], si, r, c)) continue;
       const v = wb.get(si, r, c);
-      if (v === undefined) continue;
+      if (v === undefined && wb.userFormulaText(si, r, c) === null) continue;
       changes.push({ r, c, before: this._put(si, r, c, undefined), after: undefined });
     }
     if (!changes.length) { if (g.r1 === g.r2 && g.c1 === g.c2 && wb.isFormula(si, g.r1, g.c1)) this.flash('locked'); return; }
@@ -374,11 +419,18 @@ const App = {
         if (!isEditable(wb, L, si, r, c)) { skipped++; c++; continue; }
         const p = this.parseInput(si, r, c, cell);
         const dv = this.ctx.rules[si].validationAt(r, c);
-        if (p.error || (dv && this.ctx.rules[si].check(dv, p.v))) { invalid++; c++; continue; }
+        if (p.error || (!p.formula && dv && this.ctx.rules[si].check(dv, p.v))) { invalid++; c++; continue; }
         changes.push({ r, c, before: this._put(si, r, c, p.v), after: p.v });
         c++;
       }
       r++;
+    }
+    if (changes.length && wb.hasUserFormulas()) {
+      wb.recalc();
+      if (wb.cyclic.length) {
+        for (const ch of [...changes].reverse()) this._put(si, ch.r, ch.c, ch.before);
+        wb.recalc(); changes.length = 0; invalid++;
+      }
     }
     if (changes.length) { this.undoStack.push({ si, changes }); this.redoStack = []; this._afterChange(); }
     if (skipped || invalid) this.status(`تم تجاوز ${skipped + invalid} خلية (صيغ أو قيم غير صالحة)`, true);
@@ -649,6 +701,14 @@ export function templateToA1(src, r, c, curSheet) {
     const a1 = ref.split(':').map(one).join(':');
     return sheet ? sheet + '!' + a1 : a1;
   });
+}
+
+// Sheet name as shown in the navigation: without sheet/page numbers.
+function navLabel(name) {
+  return name.replace(/صفح[ةه]\s*\(?\s*[0-9٠-٩]+\s*\)?/g, ' ')
+    .replace(/[0-9٠-٩]+/g, ' ')
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/\s+/g, ' ').trim();
 }
 
 window.__app = App;

@@ -241,6 +241,9 @@ def drawings_for(sheet_path, sheet_idx):
     return out
 
 
+from chartprops import chart_props  # noqa: E402
+
+
 def parse_chart(cpath):
     cx = ET.fromstring(zf.read(cpath))
     plot = cx.find('.//c:plotArea', NS)
@@ -260,7 +263,7 @@ def parse_chart(cpath):
         series.append({'name': f('c:tx/c:strRef/c:f'), 'cat': f('c:cat//c:f'), 'val': f('c:val//c:f'),
                        'color': ('#' + col.get('val')) if col is not None else None})
     title = ''.join(t.text or '' for t in cx.findall('.//c:title//a:t', NS))
-    return {'type': kind, 'dir': bd.get('val') if bd is not None else None, 'series': series, 'title': title}
+    return {'type': kind, 'dir': bd.get('val') if bd is not None else None, 'series': series, 'title': title, 'props': chart_props(cx)}
 
 
 def raw_page_setup(sheet_path):

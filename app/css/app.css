@@ -53,6 +53,8 @@ body { font-family: var(--ui); color: var(--ink); background: var(--bg); font-si
 .body { flex: 1; display: flex; min-height: 0; }
 .sheets { width: 230px; flex: none; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 10px 8px; }
 .sheets button { display: flex; width: 100%; gap: 8px; align-items: center; text-align: right; font: inherit; font-size: 13.5px; background: none; border: 0; border-radius: 6px; padding: 9px 10px; cursor: pointer; color: var(--ink); }
+.body.nav-hidden .sheets { display: none; }
+.nav-toggle { display: grid; place-items: center; }
 .sheets button .n { flex: none; width: 22px; height: 22px; border-radius: 5px; background: #eef2f6; color: var(--muted); font-size: 11.5px; display: grid; place-items: center; }
 .sheets button:hover { background: #f1f5f9; }
 .sheets button.on { background: #e8eff7; color: var(--navy); font-weight: 600; box-shadow: inset -3px 0 0 var(--navy); }
@@ -96,6 +98,8 @@ body { font-family: var(--ui); color: var(--ink); background: var(--bg); font-si
 .rtl .c.g { box-shadow: inset 1px -1px 0 #e3e7ec; }
 .nogrid .c.g { box-shadow: none; }
 .ov { z-index: 2; background: transparent !important; unicode-bidi: plaintext; }
+.drw { position: absolute; z-index: 3; pointer-events: none; overflow: hidden; }
+.drw svg { display: block; }
 .bd { position: absolute; z-index: 3; pointer-events: none; }
 .mlayer .c { z-index: 1; }
 .sel-box { position: absolute; z-index: 5; border: 2px solid var(--sel); pointer-events: none; display: none; background: rgba(26,115,232,.06); }

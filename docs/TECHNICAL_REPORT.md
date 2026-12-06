@@ -144,3 +144,12 @@ https://fadiramzy.github.io/system/
   labels may break differently.
 - The live site could not be opened from the build sandbox. Live checks run inside GitHub Actions instead (file
   comparison plus a headless-browser smoke test).
+
+## Update: user formulas, navigation, ratios page, charts
+
+- **User formulas** (`app/js/userformula.js`): any non-built-in cell accepts an Excel A1 formula (`=...`). They are stored as text in the study (`study.inputs`), compiled separately from the built-in templates and added to the same dependency order, so built-in cells that read such a cell recalculate. Circular entries are rejected. Built-in formulas are never shown in the formula bar and cannot be edited, cleared or overwritten.
+- **Sidebar**: sheet numbers and page numbers are stripped from the labels; a toggle in the top bar hides and shows the whole sidebar.
+- **Study menu**: only "دراسة جديدة" and "حذف الدراسة".
+- **Ratios page**: "center across selection" alignment is now honoured on screen and in print.
+- **Charts**: the two workbook charts (3D clustered cylinders) are drawn as live SVG on screen and in print from `chart.props` (read from the chart XML by `tools/chartprops.py`; `tools/patch_charts.py` added them to the existing `model.json` without re-extracting).
+- Caveat: `model.json` is a public static file and still contains the built-in formula templates; the interface hides them but this is not a security boundary.

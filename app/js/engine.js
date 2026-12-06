@@ -528,6 +528,8 @@ export class Workbook {
     this.base = new Array(n);           // template constant values
     this.formulaAt = new Array(n);      // Map pos -> template id
     this.styleAt = new Array(n);
+    this.userAt = Array.from({ length: n }, () => new Map()); // user formulas: pos -> {text, refs, run}
+    this._dirty = false;
     this.colStyle = new Array(n); this.rowStyle = new Array(n);
     model.sheets.forEach((s, si) => {
       // pad generously so references just outside the used range stay in-bounds
@@ -613,6 +615,7 @@ export class Workbook {
     const ids = []; // global node id -> [si,pos]
     const idOf = this.sheetNames.map(() => new Map());
     this.formulaAt.forEach((fmap, si) => { for (const pos of fmap.keys()) { idOf[si].set(pos, ids.length); ids.push([si, pos]); } });
+    this.userAt.forEach((umap, si) => { for (const pos of umap.keys()) { idOf[si].set(pos, ids.length); ids.push([si, pos]); } });
     const N = ids.length;
     const indeg = new Int32Array(N);
     const out = Array.from({ length: N }, () => []);
@@ -621,15 +624,20 @@ export class Workbook {
       const [si, pos] = ids[id];
       const nc = this.ncols[si];
       const r = Math.floor(pos / nc), c = pos % nc;
-      const t = this.fns[this.formulaAt[si].get(pos)];
+      const u = this.userAt[si].get(pos);
       const seen = new Set();
-      this._resolveRefs(si, r, c, t.refs, (s, r1, c1, r2, c2) => {
-        const fm = this.formulaAt[s], snc = this.ncols[s];
+      const dep = (s, r1, c1, r2, c2) => {
+        const fm = this.formulaAt[s], um = this.userAt[s], snc = this.ncols[s];
+        if (u) { // clamp user ranges to cells that can hold formulas
+          r2 = Math.min(r2, this.nrows[s] - 1); c2 = Math.min(c2, snc - 1);
+        }
         for (let rr = r1; rr <= r2; rr++) for (let cc = c1; cc <= c2; cc++) {
           const p = rr * snc + cc;
-          if (fm.has(p)) { const d = idOf[s].get(p); if (!seen.has(d)) { seen.add(d); out[d].push(id); indeg[id]++; } }
+          if (fm.has(p) || um.has(p)) { const d = idOf[s].get(p); if (!seen.has(d)) { seen.add(d); out[d].push(id); indeg[id]++; } }
         }
-      });
+      };
+      if (u) for (const g of u.refs) dep(g.s, g.r1, g.c1, g.r2, g.c2);
+      else this._resolveRefs(si, r, c, this.fns[this.formulaAt[si].get(pos)].refs, dep);
     }
     const order = [];
     const q = [];
@@ -641,6 +649,8 @@ export class Workbook {
     this.plan = order.map(id => {
       const [si, pos] = ids[id];
       const nc = this.ncols[si];
+      const u = this.userAt[si].get(pos);
+      if (u) return [si, pos, Math.floor(pos / nc), pos % nc, (R_, F_, E_, B_, X_, D_, ctx, S_, r, c) => u.run(ctx, S_, r, c)];
       return [si, pos, Math.floor(pos / nc), pos % nc, this.fns[this.formulaAt[si].get(pos)].f];
     });
     this.cycleSet = new Set(this.cyclic.map(([s, p]) => s + ':' + p));
@@ -657,6 +667,7 @@ export class Workbook {
   }
 
   recalc() {
+    if (this._dirty) { this._order(); this._dirty = false; }
     const { R: R_, F: F_, E, B, X, D } = this._rt;
     const vals = this.vals, ncols = this.ncols;
     const V = (s, r, c) => vals[s][r * ncols[s] + c];
@@ -691,6 +702,27 @@ export class Workbook {
     if (this.formulaAt[si].has(pos)) throw new Error('formula cell');
     this.vals[si][pos] = v;
   }
+
+  // ---- user-defined formulas (input cells only; built-in formulas are never touched)
+  setUserFormula(si, r, c, compiled) {
+    const pos = r * this.ncols[si] + c;
+    if (this.formulaAt[si].has(pos)) throw new Error('formula cell');
+    this.userAt[si].set(pos, compiled);
+    this._dirty = true;
+  }
+  clearUserFormula(si, r, c) {
+    if (this.userAt[si].delete(r * this.ncols[si] + c)) this._dirty = true;
+  }
+  clearAllUserFormulas() {
+    let any = false;
+    for (const m of this.userAt) if (m.size) { m.clear(); any = true; }
+    if (any) this._dirty = true;
+  }
+  userFormulaText(si, r, c) {
+    const u = this.userAt[si].get(r * this.ncols[si] + c);
+    return u ? u.text : null;
+  }
+  hasUserFormulas() { return this.userAt.some(m => m.size > 0); }
 
   pos(si, r, c) { return r * this.ncols[si] + c; }
   get(si, r, c) { return this.vals[si][r * this.ncols[si] + c]; }

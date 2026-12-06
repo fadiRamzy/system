@@ -3,6 +3,7 @@
 import { isErr } from './engine.js';
 import { SheetLayout, colName, borderSpec, fontFamily, ptToPx, hAlign, displayOf, parseRange } from './layout.js';
 import { SheetRules } from './cf.js';
+import { chartSvg, anchorBox } from './charts.js';
 
 const TILE_R = 24, TILE_C = 12;
 const measureCtx = document.createElement('canvas').getContext('2d');
@@ -17,6 +18,21 @@ export function textWidth(text, st) {
     measureCache.set(key, w);
   }
   return w;
+}
+
+// "Center across selection": the last column of the run of empty neighbouring cells
+// (towards higher columns) that carry the same alignment as the cell at (r, c).
+export function centerSpanEnd(ctx, L, si, r, c, maxC) {
+  let e = c;
+  for (let cc = c + 1; cc <= maxC; cc++) {
+    if (L.merge(r, cc) || L.covered(r, cc) || !L.colVisible(cc)) break;
+    const v = ctx.wb.get(si, r, cc);
+    if (!(v === undefined || v === null || v === '')) break;
+    const st = ctx.model.styles[ctx.wb.styleId(si, r, cc)];
+    if (!st || st.h !== 'centerContinuous') break;
+    e = cc;
+  }
+  return e;
 }
 
 export function isEditable(wb, layout, si, r, c) {
@@ -114,7 +130,7 @@ export class Grid {
     this._render();
   }
   invalidate() {
-    for (const p of Object.values(this.panes)) { p.tiles.clear(); p.layer.textContent = ''; }
+    for (const p of Object.values(this.panes)) { p.tiles.clear(); p.layer.textContent = ''; p.drw = false; }
   }
   refresh() { this.invalidate(); this._render(); }
 
@@ -182,6 +198,25 @@ export class Grid {
     for (const [key, el] of pane.tiles) if (!want.has(key)) { if (el) el.remove(); pane.tiles.delete(key); }
     // merges intersecting this region
     this._paintMerges(pane, rows, cols, ox, oy, paneKey);
+    if (paneKey === 'main' && !pane.drw) { pane.drw = true; this._paintCharts(pane, ox, oy); }
+  }
+
+  // Workbook charts: live SVG built from the current cell values (rebuilt on every refresh).
+  _paintCharts(pane, ox, oy) {
+    const L = this.layout, wb = this.app.ctx.wb;
+    for (const d of this.sheet.drawings || []) {
+      if (d.kind !== 'chart') continue;
+      const a = anchorBox(L, d);
+      const b = { x: (a.x - ox) * this.zoom, y: (a.y - oy) * this.zoom, w: a.w * this.zoom, h: a.h * this.zoom };
+      const el = document.createElement('div');
+      el.className = 'drw';
+      el.setAttribute('style', this._pos(b));
+      el.innerHTML = chartSvg(wb, d.chart, a.w, a.h, this.rtl);
+      const svg = el.firstChild;
+      svg.setAttribute('width', b.w); svg.setAttribute('height', b.h);
+      svg.setAttribute('viewBox', `0 0 ${a.w} ${a.h}`);
+      pane.layer.appendChild(el);
+    }
   }
 
   _limits(paneKey) {
@@ -244,6 +279,16 @@ export class Grid {
     const filterBtn = this.filter && r === this.filter.r1 && c >= this.filter.c1 && c <= this.filter.c2 && this.layout.colVisible(c);
     if (text === '' && !filterBtn) { html.push(`<div class="${cls.join(' ')}" style="${style}"></div>`); return; }
     const align = hAlign(st, look.v, this.rtl);
+    if (st.h === 'centerContinuous' && !st.w && r2 === r && c2 === c) {
+      const ce = centerSpanEnd(this.app.ctx, this.layout, this.si, r, c, this.layout.ncols);
+      if (ce > c) {
+        const ob = this._box(r, c, r, ce, ox, oy);
+        const over = textWidth(text, st) + 4 > ob.w / this.zoom;
+        html.push(`<div class="${cls.join(' ')}" style="${style}"></div>`);
+        html.push(`<div class="ov t${look.sid}" style="${this._pos(ob)};justify-content:center${over ? ';overflow:visible' : ''}${look.color ? ';color:' + look.color : ''}${look.bold ? ';font-weight:700' : ''}">${esc(text)}</div>`);
+        return;
+      }
+    }
     const wrap = st.w;
     let tStyle = '', tw = 0;
     const cellW = b.w / this.zoom;

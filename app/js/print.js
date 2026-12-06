@@ -3,7 +3,7 @@
 // down-then-over page order. Pages are laid out explicitly (one DOM page per
 // printed page) so the browser never splits a table on its own.
 import { borderSpec, hAlign, parseRange } from './layout.js';
-import { cellLook, esc, textWidth } from './grid.js';
+import { cellLook, esc, textWidth, centerSpanEnd } from './grid.js';
 import { chartSvg, anchorBox } from './charts.js';
 
 const PAPER = { 1: [8.5, 11], 5: [8.5, 14], 8: [297 / 25.4, 420 / 25.4], 9: [210 / 25.4, 297 / 25.4], 11: [148 / 25.4, 210 / 25.4] };
@@ -234,6 +234,17 @@ export function renderSheetPages(ctx, si, opts, numbering) {
         if (lk.bold) style += ';font-weight:700';
         const align = hAlign(st, lk.v, rtl);
         let cls = 'c t' + lk.sid + (st.w ? ' w' : '');
+        if (text && !st.w && !mg && st.h === 'centerContinuous') {
+          let ce = centerSpanEnd(ctx, L, si, r, c, cols[cols.length - 1]);
+          for (let k = c + 1; k <= ce; k++) if (!colSet.has(k)) { ce = k - 1; break; }
+          if (ce > c) {
+            const sb = box(r, c, r, ce);
+            const over = textWidth(text, st) + 4 > sb.w;
+            html.push(`<div class="${cls}" style="${style}"></div>`);
+            html.push(`<div class="ov t${lk.sid}" style="${side}:${sb.x.toFixed(2)}px;top:${sb.y.toFixed(2)}px;width:${sb.w.toFixed(2)}px;height:${sb.h.toFixed(2)}px;justify-content:center${over ? ';overflow:visible' : ''}${lk.color ? ';color:' + lk.color : ''}${lk.bold ? ';font-weight:700' : ''}">${esc(text)}</div>`);
+            continue;
+          }
+        }
         if (text && !st.w) {
           const tw = textWidth(text, st) + 4;
           if (typeof lk.v === 'number' && tw > bx.w + 0.5) text = '#'.repeat(Math.max(1, Math.floor((bx.w - 4) / (textWidth('#', st) || 7))));

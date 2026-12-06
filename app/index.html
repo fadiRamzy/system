@@ -21,6 +21,7 @@
 
 <div id="app" class="app" hidden>
   <header class="topbar">
+    <button class="btn btn-ghost icon nav-toggle" id="nav-toggle" title="إخفاء القائمة" aria-label="إخفاء القائمة" aria-controls="sheet-nav" aria-expanded="true"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <div class="brand" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 22V12m6 10V8m6 14v-7m6 7V10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></div>
     <div class="study">
       <select id="study-select" aria-label="الدراسة"></select>
@@ -28,13 +29,6 @@
         <button class="btn btn-ghost icon" id="study-menu-btn" aria-haspopup="true" title="الدراسة">⋮</button>
         <div class="menu" id="study-menu" hidden>
           <button data-act="new">دراسة جديدة</button>
-          <button data-act="dup">نسخ الدراسة</button>
-          <button data-act="rename">إعادة تسمية</button>
-          <hr>
-          <button data-act="import">استيراد ملف Excel</button>
-          <button data-act="backup">تصدير نسخة احتياطية</button>
-          <button data-act="restore">استعادة نسخة احتياطية</button>
-          <hr>
           <button data-act="delete" class="danger">حذف الدراسة</button>
         </div>
       </div>
